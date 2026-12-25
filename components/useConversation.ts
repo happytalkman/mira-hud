@@ -8,12 +8,17 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createSpeaker, listen, warmUpVoices, type SpeechLang } from "../lib/speech";
+import { clearMoods, planMoods, startMoods } from "../lib/expression";
+import { createPlayer, unlockAudio } from "../lib/voicePlayer";
 
 export type MiraState = "idle" | "listening" | "thinking" | "speaking";
 export type Turn = { role: "user" | "assistant"; text: string };
 
 const KEEP = 40; // how much of the conversation MIRA remembers
 const LANG_KEY = "mira_hud_lang";
+const VOICE_KEY = "mira_hud_voice";
+
+export type Voice = { id: string; name: string; about: string; preview: string };
 
 const TEXT = {
   "ko-KR": {
@@ -27,6 +32,10 @@ const TEXT = {
     "not-allowed": "마이크가 차단되어 있습니다. 주소창에서 허용하거나 아래에 입력해 주세요.",
     "audio-capture": "마이크를 찾지 못했습니다.",
     network: "음성 인식 서비스에 연결하지 못했습니다.",
+    voice_key: "ElevenLabs 키가 맞지 않아 기본 음성으로 말합니다. 키와 Text to Speech 권한을 확인해 주세요.",
+    voice_quota: "ElevenLabs 사용량을 다 써서 기본 음성으로 말합니다.",
+    voice_plan: "지금 요금제로는 이 목소리를 쓸 수 없습니다. 다른 목소리를 골라 주세요.",
+    voice_failed: "ElevenLabs 음성에 문제가 생겨 기본 음성으로 말합니다.",
   },
   "en-US": {
     no_key: "No Claude API key. Put ANTHROPIC_API_KEY in MIRA-HUD/.env.local and restart the server.",
@@ -39,6 +48,10 @@ const TEXT = {
     "not-allowed": "The microphone is blocked. Allow it in the address bar, or type below.",
     "audio-capture": "No microphone was found.",
     network: "Could not reach the speech recognition service.",
+    voice_key: "ElevenLabs did not accept the key, so the browser voice is used. Check the key and its Text to Speech permission.",
+    voice_quota: "The ElevenLabs quota is used up, so the browser voice is used.",
+    voice_plan: "Your ElevenLabs plan cannot use this voice. Please pick another.",
+    voice_failed: "The ElevenLabs voice failed, so the browser voice is used.",
   },
 } as const;
 
@@ -52,6 +65,10 @@ export function useConversation() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [hearing, setHearing] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState(""); // about the voice; stays while the talk goes on
+  const [voices, setVoices] = useState<Voice[]>([]);
+  const [voice, setVoiceState] = useState("");
+  const voiceRef = useRef("");
   const [lang, setLangState] = useState<SpeechLang>("ko-KR");
 
   const history = useRef<Turn[]>([]);
@@ -66,6 +83,7 @@ export function useConversation() {
     turnNo.current++;
     halt.current();
     halt.current = () => {};
+    clearMoods();
     ear.current = null;
     setHearing("");
     setState("idle");
@@ -96,6 +114,8 @@ export function useConversation() {
     if (!text) return;
     stop();
     setError("");
+    setNotice("");
+    unlockAudio();
     const mine = turnNo.current;
     const current = () => mine === turnNo.current;
     setState("thinking");
@@ -104,11 +124,13 @@ export function useConversation() {
     commit(asked);
 
     const abort = new AbortController();
-    const speaker = createSpeaker(langRef.current, {
-      start: () => { if (current()) setState("speaking"); },
+    const cues = {
+      start: () => { if (current()) { startMoods(); setState("speaking"); } },
       end: () => { if (!current()) return; if (byVoice) loop.current.hear(); else stop(); },
-    });
-    halt.current = () => { abort.abort(); speaker.cancel(); };
+    };
+    let player: ReturnType<typeof createPlayer> | null = null; // the voice service
+    let speaker: ReturnType<typeof createSpeaker> | null = null; // the browser's own voice
+    halt.current = () => { abort.abort(); player?.cancel(); speaker?.cancel(); };
 
     let reply = "", problem = "", done = false;
     try {
@@ -117,7 +139,7 @@ export function useConversation() {
       const r = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: recent, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+        body: JSON.stringify({ messages: recent, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, voice: voiceRef.current }),
         signal: abort.signal,
       });
       if (!r.ok || !r.body) throw new Error(String(r.status));
@@ -129,9 +151,17 @@ export function useConversation() {
         const lines = (rest + chunk.value).split("\n");
         rest = lines.pop() ?? "";
         for (const line of lines) {
-          const o = JSON.parse(line) as { text?: string; error?: string; done?: boolean };
+          const o = JSON.parse(line) as { voice?: number; text?: string; audio?: string; voiceProblem?: string; error?: string; done?: boolean };
           if (!current()) return;
-          if (o.text) { reply += o.text; commit([...asked, { role: "assistant", text: reply }]); speaker.add(o.text); }
+          if (o.text) { reply += o.text; planMoods(reply); commit([...asked, { role: "assistant", text: reply }]); speaker?.add(o.text); }
+          if (o.voice) player = createPlayer(o.voice, cues);
+          if (o.voice === 0) speaker = createSpeaker(langRef.current, cues);
+          if (o.audio) player?.add(o.audio);
+          if (o.voiceProblem) {
+            setNotice(message(langRef.current, o.voiceProblem));
+            // Not a sound yet: the browser says it all. Otherwise a second voice would be stranger than the gap.
+            if (!player?.heard) { player?.cancel(); player = null; speaker = createSpeaker(langRef.current, cues); speaker.add(reply); }
+          }
           if (o.error) problem = o.error;
           if (o.done) done = true;
         }
@@ -147,7 +177,7 @@ export function useConversation() {
       if (!reply) commit(asked.slice(0, -1));
       return setError(message(langRef.current, problem));
     }
-    speaker.close();
+    (player ?? speaker)?.close();
   }, [stop]);
 
   useEffect(() => { loop.current = { hear, send }; }, [hear, send]);
@@ -155,6 +185,7 @@ export function useConversation() {
   /** The orb: start talking, send early, cancel the wait, or interrupt her. */
   const tap = useCallback(() => {
     warmUpVoices();
+    unlockAudio();
     if (state === "listening") { if (hearing) ear.current?.finish(); else stop(); }
     else if (state === "thinking") stop();
     else hear();
@@ -166,7 +197,28 @@ export function useConversation() {
     try { localStorage.setItem(LANG_KEY, l); } catch { /* storage blocked */ }
   }, []);
 
-  const clear = useCallback(() => { stop(); setError(""); commit([]); }, [stop]);
+  const setVoice = useCallback((id: string) => {
+    voiceRef.current = id;
+    setVoiceState(id);
+    setNotice("");
+    try { localStorage.setItem(VOICE_KEY, id); } catch { /* storage blocked */ }
+  }, []);
+
+  useEffect(() => {
+    let on = true;
+    fetch("/api/voices").then((r) => r.json()).then((d: { voices: Voice[]; selected: string }) => {
+      if (!on) return;
+      let kept: string | null = null;
+      try { kept = localStorage.getItem(VOICE_KEY); } catch { /* storage blocked */ }
+      const pick = d.voices.some((v) => v.id === kept) ? kept! : d.selected;
+      voiceRef.current = pick;
+      setVoices(d.voices);
+      setVoiceState(pick);
+    }).catch(() => {});
+    return () => { on = false; };
+  }, []);
+
+  const clear = useCallback(() => { stop(); setError(""); setNotice(""); commit([]); }, [stop]);
 
   useEffect(() => {
     let l: string | null = null;
@@ -179,5 +231,5 @@ export function useConversation() {
     return () => { window.removeEventListener("keydown", onKey); turnNo.current++; halt.current(); };
   }, [stop]);
 
-  return { state, turns, hearing, error, lang, setLang, tap, send, stop, clear };
+  return { state, turns, hearing, error, notice, voices, voice, setVoice, lang, setLang, tap, send, stop, clear };
 }

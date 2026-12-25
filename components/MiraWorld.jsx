@@ -5,8 +5,8 @@
 //   -> status bar -> the tap target over the ring.
 // Tapping the orb talks to her: useConversation listens, asks Claude through /api/chat and speaks
 // the answer. The Design dial's HER STATE buttons only preview a state, without a conversation.
-// The browser does not expose the loudness of its own speech, so a simulated level drives the ring,
-// lines, field and equalizer while she speaks. While listening it is the visitor's real microphone.
+// Her real loudness drives the ring, lines, field and equalizer. The browser's built-in voice does not
+// expose its loudness, so a simulated level stands in for that one. While listening it is the visitor's real microphone.
 // The Design dial button opens MiraDial: every number of the look as a slider.
 
 import { useEffect, useRef, useState } from "react";
@@ -15,11 +15,13 @@ import MiraField from "./MiraField";
 import MiraRing from "./MiraRing";
 import MiraCore3D from "./MiraCore3D";
 import MiraStatusBar from "./MiraStatusBar";
+import MiraHologram from "./MiraHologram";
 import MiraDial from "./MiraDial";
 import MiraChat from "./MiraChat";
 import { useConversation } from "./useConversation";
 import { enterMira, tickMiraVoice } from "../lib/miraStage";
 import { setVoiceEnergy, getVoiceEnergy } from "../lib/voiceEnergy";
+import { speechLevel } from "../lib/voicePlayer";
 import { startMic, stopMic, micLevel } from "../lib/micLevel";
 import "./mira-ring.css";
 
@@ -39,6 +41,7 @@ export default function MiraWorld() {
   const [preview, setPreview] = useState(null);
   const state = preview ?? talk.state;
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [present, setPresent] = useState(false); // the hologram has loaded
   const [dialOpen, setDialOpen] = useState(false);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -64,7 +67,7 @@ export default function MiraWorld() {
       last = now;
       const t = now / 1000;
       const s = stateRef.current;
-      setVoiceEnergy("output", s === "speaking" ? fakeVoice(t, 0.3) : 0);
+      setVoiceEnergy("output", s === "speaking" ? speechLevel() ?? fakeVoice(t, 0.3) : 0);
       const mic = s === "listening" ? micLevel() : null;
       setVoiceEnergy("input", s !== "listening" ? 0 : mic != null ? mic : fakeVoice(t * 0.8, 2.1) * 0.7);
       tickMiraVoice(dt, { energy: getVoiceEnergy("output"), speaking: s === "speaking", listening: s === "listening" });
@@ -106,9 +109,11 @@ export default function MiraWorld() {
 
       {!reducedMotion && (
         <div style={{ position: "fixed", inset: 0, zIndex: 15, pointerEvents: "none" }}>
-          <MiraCore3D state="idle" />
+          <MiraCore3D state="idle" dim={present} />
         </div>
       )}
+
+      {!reducedMotion && <MiraHologram state={state} onReady={setPresent} />}
 
       <MiraStatusBar state={state} />
 
@@ -121,7 +126,8 @@ export default function MiraWorld() {
       />
 
       {!dialOpen && (
-        <MiraChat turns={talk.turns} hearing={talk.hearing} error={talk.error} lang={talk.lang}
+        <MiraChat turns={talk.turns} hearing={talk.hearing} error={talk.error} notice={talk.notice}
+          voices={talk.voices} voice={talk.voice} active={talk.state !== "idle"} onVoice={talk.setVoice} onStop={talk.stop} lang={talk.lang}
           onLang={talk.setLang} onSend={(t) => { setPreview(null); talk.send(t, false); }} onClear={talk.clear} />
       )}
 

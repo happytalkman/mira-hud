@@ -116,7 +116,7 @@ body {
 .mira-chat p.problem { color: #fcd34d; }
 .mira-chat b { display: block; font: 400 10px var(--font-mono); letter-spacing: 0.16em; color: #a78bfa; }
 .mira-chat form { display: flex; gap: 6px; }
-.mira-chat input, .mira-chat button {
+.mira-chat input, .mira-chat button, .mira-chat select {
   font: inherit;
   font-size: 12px;
   color: #e9d5ff;
@@ -127,11 +127,50 @@ body {
 }
 .mira-chat input { flex: 1; min-width: 0; }
 .mira-chat input::placeholder { color: rgba(233, 213, 255, 0.55); }
+.mira-chat select { width: 100%; margin-bottom: 6px; cursor: pointer; }
 .mira-chat button { cursor: pointer; white-space: nowrap; }
-.mira-chat :is(input, button):focus-visible { outline: 2px solid #c4b5fd; outline-offset: 1px; }
+.mira-chat :is(input, button, select):focus-visible { outline: 2px solid #c4b5fd; outline-offset: 1px; }
 @media (max-width: 700px) {
   .mira-chat { left: 16px; right: 16px; bottom: 192px; width: auto; }
   .mira-chat-log { max-height: 92px; }
   .mira-chat-log:not(:empty) { margin-bottom: 8px; padding: 8px 10px 0; border-radius: 8px; background: rgba(6, 3, 13, 0.62); }
-  .mira-chat input { font-size: 16px; } /* below 16px, phones zoom the page on focus */
+  .mira-chat input, .mira-chat select { font-size: 16px; } /* below 16px, phones zoom the page on focus */
 }
+
+/* MIRA in person, on a small stage inside the ring; her shoulders fade into the light. */
+.mira-hologram {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 15;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.4s ease;
+  background: radial-gradient(circle at 50% 40%, rgba(147, 82, 246, 0.55), rgba(38, 14, 84, 0.92) 52%, rgba(10, 4, 26, 0.96) 80%);
+  border-radius: 50%;
+  overflow: hidden;
+}
+.mira-hologram canvas {
+  position: relative;
+  display: block;
+  -webkit-mask-image: linear-gradient(#000 78%, rgba(0, 0, 0, 0.25) 100%);
+  mask-image: linear-gradient(#000 78%, rgba(0, 0, 0, 0.25) 100%);
+}
+/* Three swinging stage lights behind her. */
+.mira-hologram i {
+  position: absolute;
+  left: 50%;
+  top: -12%;
+  width: 34%;
+  height: 130%;
+  margin-left: -17%;
+  transform-origin: 50% 0;
+  background: linear-gradient(rgba(240, 171, 252, 0.5), rgba(167, 139, 250, 0.08) 75%, transparent);
+  clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);
+  filter: blur(5px);
+  animation: mira-beam 7s ease-in-out infinite alternate;
+}
+.mira-hologram i:nth-child(2) { animation-duration: 9s; animation-delay: -4s; opacity: 0.7; }
+.mira-hologram i:nth-child(3) { animation-duration: 11s; animation-delay: -7s; opacity: 0.5; }
+.mira-hologram[data-state="speaking"] i { animation-duration: 3.2s; }
+@keyframes mira-beam { from { transform: rotate(-38deg); } to { transform: rotate(38deg); } }

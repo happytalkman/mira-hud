@@ -41,6 +41,9 @@ export function listen(lang: SpeechLang, on: { words: (t: string) => void; done:
   };
 }
 
+/** Removes acting cues such as [laughs], including one that is still being written. */
+export const withoutCues = (t: string) => t.replace(/\[[^\]\n]{1,60}\]\s*/g, "").replace(/\[[^\]\n]{0,60}$/, "");
+
 const HANGUL = /[\uac00-\ud7a3]/;
 
 function voiceFor(lang: string) {
@@ -93,9 +96,10 @@ export function createSpeaker(fallbackLang: SpeechLang, on: { start: () => void;
   const cut = (all: boolean) => {
     for (let m; (m = buffer.match(/^[\s\S]*?[.!?。！？…\n]+["'”’)]*\s+/)); ) {
       buffer = buffer.slice(m[0].length);
-      if (m[0].trim()) queue.push(m[0].trim());
+      const line = withoutCues(m[0]).trim();
+      if (line) queue.push(line);
     }
-    if (all && buffer.trim()) { queue.push(buffer.trim()); buffer = ""; }
+    if (all) { const line = withoutCues(buffer).trim(); if (line) queue.push(line); buffer = ""; }
     next();
   };
 

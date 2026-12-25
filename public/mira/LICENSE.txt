@@ -1,0 +1,8 @@
+hologram.glb: MIRA's figure, an original adult character not modelled on any real person.
+
+Built by scripts/build-hologram.mjs from MakeHuman community assets, licensed CC0 1.0 (public domain):
+https://creativecommons.org/publicdomain/zero/1.0/
+Body, face, eyes, lashes, brows, teeth, tongue and long hair: MakeHuman team. Suit: matcreator.
+The fringe, make-up and headset are made in this project.
+
+The assets were taken from https://github.com/ffunch/vrm-avatar-maker (code: MIT, Copyright Flemming Funch).

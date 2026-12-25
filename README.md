@@ -3,7 +3,8 @@
 > ⚠ **This is the HUD only. The MIRA Humanoid is NOT part of this repo.**
 > The particle-figure face of MIRA (assembly, states, voice-driven energy) lives in a separate
 > repository with its own access. What you get here is the interface around her: the field,
-> the ring, the light lines, the particle core and the status bar.
+> the ring, the light lines, the particle core and the status bar. The singer in the centre is a separate,
+> original character made from public-domain parts, not that Humanoid.
 
 An animated **violet AI-agent HUD**, the interface of MIRA, the second voice of
 [Apex](https://reznikov-engineering.com/apex), released open source.
@@ -39,10 +40,11 @@ Then `npm run build` for a production build, or deploy to Vercel in one click.
 
 ## Voice conversation
 
-She needs a Claude API credential on the server:
+She needs a Claude API credential on the server. Add an ElevenLabs key as well for a natural voice that
+laughs, sighs and whispers; without it the browser's own voice reads her words:
 
 ```bash
-cp .env.example .env.local   # then put your ANTHROPIC_API_KEY in it and restart
+cp .env.example .env.local   # then put ANTHROPIC_API_KEY and ELEVENLABS_API_KEY in it and restart
 # or: ant auth login         # ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 ```
 
@@ -50,11 +52,11 @@ cp .env.example .env.local   # then put your ANTHROPIC_API_KEY in it and restart
 |------|---------|---------------------|
 | Hearing | The browser's speech recognition (Chrome, Edge, Safari) | The browser maker's service: Chrome sends the audio to Google |
 | Thinking | Claude Opus 5.6, through `app/api/chat` | The text goes to the Claude API, which keeps it for up to 30 days |
-| Speaking | The browser's speech synthesis | An on-device voice is used when there is one |
+| Speaking | ElevenLabs `eleven_v4_turbo`, or the browser's speech synthesis without a key | Her words go to ElevenLabs; the browser prefers an on-device voice |
 
 The conversation is kept in the open page only; reloading it starts over. Korean and English are built in.
 
-**Before you deploy it publicly:** every conversation is billed to your key, and `app/api/chat` has no
+**Before you deploy it publicly:** every conversation is billed to your keys, and `app/api/chat` has no
 login or rate limit. Add your own first. Browsers also allow the microphone only on `https` or `localhost`.
 
 ## What's inside
@@ -64,8 +66,13 @@ login or rate limit. Add your own first. Browsers also allow the microphone only
 | `MiraWorld` | Stacks every layer and feeds them the voice level |
 | `useConversation` | The conversation loop: listen, think, speak, listen again |
 | `MiraChat` | Captions, and a line to type instead |
+| `lib/elevenVoice` | The ElevenLabs connection and voice list (server only) |
+| `lib/voicePlayer` | Plays the streamed voice without gaps and measures its loudness |
 | `lib/speech` | The browser's speech recognition and sentence-by-sentence speech |
 | `app/api/chat` | Streams Claude's reply; the key never reaches the browser |
+| `MiraHologram` | The singer in the ring: lip-sync, expressions, gaze, stage lights (`three`); the particle core shows until she has loaded |
+| `lib/expression` | Picks her expression from the words and acting cues of a reply |
+| `scripts/build-hologram.mjs` | Builds her figure from CC0 MakeHuman assets |
 | `MiraField` | Her violet field: folded ridges, soft membranes and smoke (one fragment shader) |
 | `MiraRing` | The gold ring frame (pure SVG) |
 | `MiraCore3D` | The particle core, plus the far waves and the glow pass (`react-three-fiber` + bloom) |
@@ -86,12 +93,13 @@ login or rate limit. Add your own first. Browsers also allow the microphone only
 - **Social links** → edit `TILES` in `components/MiraOverviewPanel.tsx`.
 - **Weather** → auto-detects the **visitor's** city on Vercel (geo headers); anywhere else the panel offers **Use my location**, which asks the browser first.
 - **Her character** → edit `SYSTEM` in `app/api/chat/route.ts`.
-- **Another voice service** → replace `createSpeaker` in `lib/speech.ts`, and call `setVoiceEnergy('output', 0..1)` from `lib/voiceEnergy.js` every frame with its real loudness.
+- **Her looks** → edit `LOOK` in `scripts/build-hologram.mjs` and run it (the steps are at its top; it needs `npm install`).
+- **Her voice** → pick one above the text line, or set `ELEVENLABS_VOICE_ID`. For another service, replace `lib/elevenVoice.ts`.
 - **Debug views** → add `?mira_debug=orb|mask|breakup|near|hot|nearhot|core|corehot` to the URL to see each layer alone.
 
 ## Accessibility
 
-The orb is a real, focusable button with a spoken label, and the field and 3D layers are skipped
+The orb is a real, focusable button with a spoken label, and the field, the singer and the 3D layers are skipped
 under `prefers-reduced-motion` (the ring and status bar remain).
 
 ## Not included (on purpose)
@@ -100,7 +108,7 @@ This repo is the **HUD only**. It does **not** include:
 
 - **The MIRA Humanoid** - her particle-figure face is a separate product with its own access.
 - **The production voice call** - the production MIRA talks over a live speech connection with her own
-  voice. This repo uses the browser's speech recognition and voices instead.
+  voice. This repo uses browser speech recognition and ElevenLabs or browser voices instead.
 
 ## License
 

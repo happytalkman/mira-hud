@@ -347,7 +347,7 @@ function MiraRibbons() {
     }} geometry={r.geometry} material={r.material} visible={false} frustumCulled={false} renderOrder={-10} />)}
     </group>;
 }
-function Core({ state }) {
+function Core({ state, dim }) {
   const group = useRef();
   const points = useRef();
   const rtRef = useRef(0.85);
@@ -469,7 +469,7 @@ function Core({ state }) {
       points.current.geometry.attributes.position.needsUpdate = true;
       points.current.geometry.setDrawRange(0, Math.min(design.particleAmount, N));
       points.current.material.size = (sleeping ? 0.026 : 0.018) * design.particleSize;
-      points.current.material.opacity = sleeping ? 1 : 0.92;
+      points.current.material.opacity = dim ? 0 : sleeping ? 1 : 0.92; // the hologram stands here
       points.current.material.color.copy(colCyan).lerp(colViolet, mi.orb).multiplyScalar(design.particleGlow);
     }
       {
@@ -534,7 +534,7 @@ function Core({ state }) {
         </points>)}
     </group>;
 }
-function MiraCore3D({ state = "idle" }) {
+function MiraCore3D({ state = "idle", dim = false }) {
   return <div style={{ position: "fixed", inset: 0, zIndex: 15, pointerEvents: "none", background: "transparent" }}>
       <OrbBoundary>
       <Canvas camera={{
@@ -569,7 +569,7 @@ function MiraCore3D({ state = "idle" }) {
       }}>
         <MiraRibbons />
         <MiraCoreMatter />
-        <Core state={state} />
+        <Core state={state} dim={dim} />
         <EffectComposer>
           <DialBloom />
         </EffectComposer>
