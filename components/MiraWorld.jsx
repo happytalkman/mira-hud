@@ -127,7 +127,7 @@ export default function MiraWorld() {
 
       {!dialOpen && (
         <MiraChat turns={talk.turns} hearing={talk.hearing} error={talk.error} notice={talk.notice}
-          voices={talk.voices} voice={talk.voice} active={talk.state !== "idle"} onVoice={talk.setVoice} onStop={talk.stop} lang={talk.lang}
+          locked={talk.locked} onUnlock={talk.unlock} voices={talk.voices} voice={talk.voice} active={talk.state !== "idle"} onVoice={talk.setVoice} onStop={talk.stop} lang={talk.lang}
           onLang={talk.setLang} onSend={(t) => { setPreview(null); talk.send(t, false); }} onClear={talk.clear} />
       )}
 

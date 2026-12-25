@@ -261,16 +261,16 @@ function fringe() {
     return total ? sum / total : 0;
   };
   let seed = 7; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const pos = [], uv = [], indices = [], STEPS = 14, COUNT = 84;
+  const pos = [], uv = [], indices = [], STEPS = 18, COUNT = 170;
   for (let n = 0; n < COUNT; n++) {
     const u = (n / (COUNT - 1)) * 2 - 1 + (random() - 0.5) * 0.03, side = Math.abs(u);
-    const temple = step(0.62, 1, side), width = 0.013 + random() * 0.017 + temple * 0.008;
+    const temple = step(0.62, 1, side), width = 0.006 + random() * 0.011 + temple * 0.004;
     const from = [u * 0.40, eyeY + 0.86 - 0.12 * side * side];
-    const to = [u * (0.44 + 0.20 * temple) + (random() - 0.5) * 0.05, eyeY + 0.20 + random() * 0.10 - temple * (0.55 + random() * 1.0)];
+    const to = [u * (0.44 + 0.27 * temple) + (random() - 0.5) * 0.06, eyeY + 0.19 + random() * 0.14 - temple * (0.7 + random() * 0.7)];
     const lift = 0.05 + random() * 0.035, first = pos.length / 3;
     for (let k = 0; k <= STEPS; k++) {
-      const t = k / STEPS, x = from[0] + (to[0] - from[0]) * (t * t * 0.6 + t * 0.4), y = from[1] + (to[1] - from[1]) * t;
-      const w = width * (1 - 0.85 * t ** 3), z = surface(x, y) + lift + 0.06 * Math.sin(Math.PI * Math.min(1, t * 1.1));
+      const t = k / STEPS, x = from[0] + (to[0] - from[0]) * (temple > 0 ? Math.sin(t * Math.PI / 2) : t * t * 0.6 + t * 0.4), y = from[1] + (to[1] - from[1]) * t;
+      const w = width * (1 - 0.97 * t ** 2.2), z = surface(x, y) + lift + 0.06 * Math.sin(Math.PI * Math.min(1, t * 1.1));
       pos.push(x - w, y, z - w * 0.4, x + w, y, z - w * 0.4);
       uv.push((n % 16) / 16, 1 - t, (n % 16 + 0.9) / 16, 1 - t);
       if (k < STEPS) { const a = first + k * 2; indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }

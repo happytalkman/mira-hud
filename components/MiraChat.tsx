@@ -8,11 +8,11 @@ import type { Turn, Voice } from "./useConversation";
 
 type Props = {
   turns: Turn[]; hearing: string; error: string; notice: string; lang: SpeechLang;
-  voices: Voice[]; voice: string; active: boolean; onVoice: (id: string) => void; onStop: () => void;
+  voices: Voice[]; voice: string; active: boolean; locked: boolean; onUnlock: (password: string) => void; onVoice: (id: string) => void; onStop: () => void;
   onLang: (l: SpeechLang) => void; onSend: (text: string) => void; onClear: () => void;
 };
 
-export default function MiraChat({ turns, hearing, error, notice, lang, voices, voice, active, onVoice, onStop, onLang, onSend, onClear }: Props) {
+export default function MiraChat({ turns, hearing, error, notice, lang, voices, voice, active, locked, onUnlock, onVoice, onStop, onLang, onSend, onClear }: Props) {
   const [draft, setDraft] = useState("");
   const log = useRef<HTMLDivElement>(null);
   const ko = lang === "ko-KR";
@@ -45,6 +45,13 @@ export default function MiraChat({ turns, hearing, error, notice, lang, voices, 
           {voices.map((v) => <option key={v.id} value={v.id}>{v.name}{v.about ? ` (${v.about})` : ""}</option>)}
         </select>
       )}
+      {locked ? (
+      <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); onUnlock(String(f.get("password"))); }}>
+        <input name="password" type="password" required autoComplete="current-password"
+          placeholder={ko ? "비밀번호" : "Password"} aria-label={ko ? "비밀번호" : "Password"} />
+        <button type="submit">{ko ? "들어가기" : "Enter"}</button>
+      </form>
+      ) : (
       <form onSubmit={(e) => { e.preventDefault(); if (draft.trim()) { onSend(draft); setDraft(""); } }}>
         <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={4000}
           placeholder={ko ? "말 대신 입력하기" : "Type instead"} aria-label={ko ? "메시지 입력" : "Message"} />
@@ -52,6 +59,7 @@ export default function MiraChat({ turns, hearing, error, notice, lang, voices, 
           aria-label={ko ? "음성 인식 언어: 한국어. 영어로 바꾸기" : "Speech language: English. Switch to Korean"}>{ko ? "한국어" : "EN"}</button>
         {turns.length > 0 && <button type="button" onClick={onClear}>{ko ? "새 대화" : "Clear"}</button>}
       </form>
+      )}
     </section>
   );
 }

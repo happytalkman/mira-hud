@@ -56,8 +56,18 @@ cp .env.example .env.local   # then put ANTHROPIC_API_KEY and ELEVENLABS_API_KEY
 
 The conversation is kept in the open page only; reloading it starts over. Korean and English are built in.
 
-**Before you deploy it publicly:** every conversation is billed to your keys, and `app/api/chat` has no
-login or rate limit. Add your own first. Browsers also allow the microphone only on `https` or `localhost`.
+**Before you deploy it:** every conversation is billed to your keys. `lib/guard` protects them:
+
+| Setting | Effect |
+|---------|--------|
+| `MIRA_PASSWORD` | Visitors enter it once; a cookie remembers them for 30 days |
+| `MIRA_PUBLIC=1` | Anyone may talk, without a password |
+| `MIRA_DAILY_TURNS` | Turns a day for all visitors together (default 300) |
+
+A production server (`npm start`, Vercel) with neither of the first two refuses to talk; `npm run dev` stays open.
+Each visitor also gets at most 12 turns a minute. The counts live in the server's memory, so they restart with it and
+each serverless instance counts for itself: set a spending limit in your Claude and ElevenLabs accounts too.
+Browsers allow the microphone only on `https` or `localhost`.
 
 ## What's inside
 
@@ -67,6 +77,7 @@ login or rate limit. Add your own first. Browsers also allow the microphone only
 | `useConversation` | The conversation loop: listen, think, speak, listen again |
 | `MiraChat` | Captions, and a line to type instead |
 | `lib/elevenVoice` | The ElevenLabs connection and voice list (server only) |
+| `lib/guard` | Password, rate limit and daily limit |
 | `lib/voicePlayer` | Plays the streamed voice without gaps and measures its loudness |
 | `lib/speech` | The browser's speech recognition and sentence-by-sentence speech |
 | `app/api/chat` | Streams Claude's reply; the key never reaches the browser |

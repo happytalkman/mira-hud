@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { defaultVoice, hasVoiceKey, isVoiceId, openVoice, SAMPLE_RATE } from "@/lib/elevenVoice";
+import { atTheDoor, countTurn, refuse } from "@/lib/guard";
 
 /**
  * MIRA's brain and voice: one spoken turn, streamed back as it is written and spoken.
@@ -11,14 +12,15 @@ import { defaultVoice, hasVoiceKey, isVoiceId, openVoice, SAMPLE_RATE } from "@/
  *   { voiceProblem }       the voice stopped working, the words go on
  *   { done: true } or { error }
  *
- * The keys stay on this server. Every call is billed to them, so put your own login and
- * rate limit in front of this route before you deploy it publicly.
+ * The keys stay on this server and every call is billed to them: lib/guard decides who may
+ * talk and how often.
  */
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const MAX_MESSAGES = 60;
 const MAX_CHARS = 4000;
+const MAX_TOTAL = 40_000; // older turns are forgotten beyond this, so no single call gets expensive
 
 const SYSTEM = `You are MIRA. People talk with you out loud, and your words are spoken by a speech synthesizer.
 
@@ -43,7 +45,10 @@ function readTurns(body: unknown): Turn[] | null {
   const ok = list.every((m) =>
     m && (m.role === "user" || m.role === "assistant") &&
     typeof m.text === "string" && m.text.trim() && m.text.length <= MAX_CHARS);
-  return ok && list[0].role === "user" && list[list.length - 1].role === "user" ? list : null;
+  if (!ok || list[0].role !== "user" || list[list.length - 1].role !== "user") return null;
+  let from = 0, total = list.reduce((n, m) => n + m.text.length, 0);
+  while (total > MAX_TOTAL || list[from].role !== "user") total -= list[from++].text.length;
+  return list.slice(from);
 }
 
 function localTime(zone: unknown) {
@@ -65,13 +70,14 @@ function errorCode(e: unknown) {
 }
 
 export async function POST(request: Request) {
-  // Other websites must not be able to spend this key through a visitor's browser.
-  const site = request.headers.get("sec-fetch-site");
-  if (site && site !== "same-origin") return Response.json({ error: "forbidden" }, { status: 403 });
+  const refusal = atTheDoor(request);
+  if (refusal) return refuse(refusal);
 
   const body = await request.json().catch(() => null);
   const turns = readTurns(body);
   if (!turns) return Response.json({ error: "bad_request" }, { status: 400 });
+  const over = countTurn(request);
+  if (over) return refuse(over);
 
   const encoder = new TextEncoder();
   const abort = new AbortController();

@@ -25,6 +25,12 @@ const TEXT = {
     no_key: "Claude API 키가 없습니다. MIRA-HUD/.env.local에 ANTHROPIC_API_KEY를 넣고 서버를 다시 켜 주세요.",
     bad_key: "Claude API 인증에 실패했습니다. 키를 확인해 주세요.",
     busy: "요청이 많습니다. 잠시 후 다시 말씀해 주세요.",
+    locked: "비밀번호를 입력하면 대화할 수 있습니다.",
+    wrong_password: "비밀번호가 맞지 않습니다.",
+    too_many_tries: "비밀번호를 여러 번 틀렸습니다. 10분 뒤에 다시 시도해 주세요.",
+    locked_setup: "아직 대화를 열지 않은 서버입니다. 운영자가 MIRA_PASSWORD를 설정해야 합니다.",
+    slow_down: "조금 빨라요. 잠시 후 다시 말씀해 주세요.",
+    daily_limit: "오늘 나눌 수 있는 대화를 다 썼습니다. 내일 다시 만나요.",
     offline: "Claude에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.",
     refused: "그 요청에는 답할 수 없습니다.",
     failed: "답변을 받지 못했습니다. 다시 시도해 주세요.",
@@ -41,6 +47,12 @@ const TEXT = {
     no_key: "No Claude API key. Put ANTHROPIC_API_KEY in MIRA-HUD/.env.local and restart the server.",
     bad_key: "Claude did not accept the API key. Please check it.",
     busy: "Too many requests. Please try again in a moment.",
+    locked: "Enter the password to talk.",
+    wrong_password: "That password is not right.",
+    too_many_tries: "Too many wrong passwords. Please try again in 10 minutes.",
+    locked_setup: "This server is not open for talking yet. Its owner needs to set MIRA_PASSWORD.",
+    slow_down: "That was quick. Please try again in a moment.",
+    daily_limit: "Today's conversations are used up. See you tomorrow.",
     offline: "Could not reach Claude. Check the internet connection.",
     refused: "I can't answer that one.",
     failed: "No answer came back. Please try again.",
@@ -69,6 +81,7 @@ export function useConversation() {
   const [voices, setVoices] = useState<Voice[]>([]);
   const [voice, setVoiceState] = useState("");
   const voiceRef = useRef("");
+  const [locked, setLocked] = useState(false); // the server wants a password first
   const [lang, setLangState] = useState<SpeechLang>("ko-KR");
 
   const history = useRef<Turn[]>([]);
@@ -142,7 +155,11 @@ export function useConversation() {
         body: JSON.stringify({ messages: recent, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, voice: voiceRef.current }),
         signal: abort.signal,
       });
-      if (!r.ok || !r.body) throw new Error(String(r.status));
+      if (!r.ok || !r.body) {
+        problem = (await r.json().catch(() => null))?.error ?? "failed";
+        if (problem === "locked") setLocked(true);
+        throw new Error(problem);
+      }
       const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
       let rest = "";
       for (;;) {
@@ -168,7 +185,7 @@ export function useConversation() {
       }
       if (!done && !problem) problem = "failed";
     } catch {
-      problem = "failed";
+      problem ||= "failed";
     }
     if (!current()) return;
     if (problem) {
@@ -186,10 +203,11 @@ export function useConversation() {
   const tap = useCallback(() => {
     warmUpVoices();
     unlockAudio();
+    if (locked) return setError(message(langRef.current, "locked"));
     if (state === "listening") { if (hearing) ear.current?.finish(); else stop(); }
     else if (state === "thinking") stop();
     else hear();
-  }, [state, hearing, hear, stop]);
+  }, [locked, state, hearing, hear, stop]);
 
   const setLang = useCallback((l: SpeechLang) => {
     langRef.current = l;
@@ -204,10 +222,11 @@ export function useConversation() {
     try { localStorage.setItem(VOICE_KEY, id); } catch { /* storage blocked */ }
   }, []);
 
-  useEffect(() => {
-    let on = true;
-    fetch("/api/voices").then((r) => r.json()).then((d: { voices: Voice[]; selected: string }) => {
-      if (!on) return;
+  const loadVoices = useCallback(() => {
+    fetch("/api/voices").then(async (r) => {
+      const d = await r.json() as { voices: Voice[]; selected: string; error?: string };
+      setLocked(d.error === "locked");
+      if (!r.ok) return;
       let kept: string | null = null;
       try { kept = localStorage.getItem(VOICE_KEY); } catch { /* storage blocked */ }
       const pick = d.voices.some((v) => v.id === kept) ? kept! : d.selected;
@@ -215,8 +234,18 @@ export function useConversation() {
       setVoices(d.voices);
       setVoiceState(pick);
     }).catch(() => {});
-    return () => { on = false; };
   }, []);
+  useEffect(loadVoices, [loadVoices]);
+
+  /** Sends the password; the server answers with a cookie. */
+  const unlock = useCallback(async (password: string) => {
+    setError("");
+    try {
+      const r = await fetch("/api/enter", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
+      if (r.ok) return loadVoices();
+      setError(message(langRef.current, (await r.json()).error));
+    } catch { setError(message(langRef.current, "failed")); }
+  }, [loadVoices]);
 
   const clear = useCallback(() => { stop(); setError(""); setNotice(""); commit([]); }, [stop]);
 
@@ -231,5 +260,5 @@ export function useConversation() {
     return () => { window.removeEventListener("keydown", onKey); turnNo.current++; halt.current(); };
   }, [stop]);
 
-  return { state, turns, hearing, error, notice, voices, voice, setVoice, lang, setLang, tap, send, stop, clear };
+  return { state, turns, hearing, error, notice, voices, voice, locked, unlock, setVoice, lang, setLang, tap, send, stop, clear };
 }
