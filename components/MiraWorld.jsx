@@ -3,12 +3,10 @@
 // MiraWorld - stacks every layer of the MIRA HUD in the order the look needs them:
 //   ground -> wave backdrop -> MIRA field -> gold ring -> particle core (+ centre lines)
 //   -> status bar -> the tap target over the ring.
-// There is no voice call in this repo. Tapping the orb cycles her state
-// (standby -> listening -> processing -> speaking) and a simulated voice level
-// drives the ring, lines, field and equalizer exactly as a real voice would.
-// While listening, the visitor's real microphone drives it (falls back to the demo voice if refused).
-// To wire a real voice, call setVoiceEnergy('output' | 'input', 0..1) every frame
-// and set the state yourself.
+// Tapping the orb talks to her: useConversation listens, asks Claude through /api/chat and speaks
+// the answer. The Design dial's HER STATE buttons only preview a state, without a conversation.
+// The browser does not expose the loudness of its own speech, so a simulated level drives the ring,
+// lines, field and equalizer while she speaks. While listening it is the visitor's real microphone.
 // The Design dial button opens MiraDial: every number of the look as a slider.
 
 import { useEffect, useRef, useState } from "react";
@@ -18,12 +16,14 @@ import MiraRing from "./MiraRing";
 import MiraCore3D from "./MiraCore3D";
 import MiraStatusBar from "./MiraStatusBar";
 import MiraDial from "./MiraDial";
+import MiraChat from "./MiraChat";
+import { useConversation } from "./useConversation";
 import { enterMira, tickMiraVoice } from "../lib/miraStage";
 import { setVoiceEnergy, getVoiceEnergy } from "../lib/voiceEnergy";
 import { startMic, stopMic, micLevel } from "../lib/micLevel";
 import "./mira-ring.css";
 
-const CYCLE = ["idle", "listening", "thinking", "speaking"];
+const ACTION = { idle: "Tap to talk.", listening: "Tap to finish.", thinking: "Tap to cancel.", speaking: "Tap to interrupt." };
 const LABEL = { idle: "standby", listening: "listening", thinking: "processing", speaking: "speaking" };
 
 // A voice-like level: syllables (fast bumps) inside phrases (slow swells) with short pauses.
@@ -35,7 +35,9 @@ function fakeVoice(t, seed) {
 }
 
 export default function MiraWorld() {
-  const [state, setState] = useState("idle");
+  const talk = useConversation();
+  const [preview, setPreview] = useState(null);
+  const state = preview ?? talk.state;
   const [reducedMotion, setReducedMotion] = useState(false);
   const [dialOpen, setDialOpen] = useState(false);
   const stateRef = useRef(state);
@@ -74,11 +76,16 @@ export default function MiraWorld() {
 
   // Listening uses the visitor's real microphone (asked on the tap); any other state lets it go.
   useEffect(() => {
-    if (state === "listening") startMic(); else stopMic();
+    // Phones and Safari give the microphone to one listener at a time: leave it to speech recognition.
+    const ua = navigator.userAgent;
+    const shared = !/Android|iPhone|iPad/.test(ua) && !(/Safari/.test(ua) && !/Chrome|Chromium/.test(ua));
+    if (state === "listening" && shared) startMic(); else stopMic();
   }, [state]);
   useEffect(() => () => stopMic(), []);
 
-  const next = () => setState((s) => CYCLE[(CYCLE.indexOf(s) + 1) % CYCLE.length]);
+  const onTap = () => { setPreview(null); talk.tap(); };
+  const showState = (s) => { talk.stop(); setPreview(s === "idle" ? null : s); };
+  const closeDial = () => { setDialOpen(false); setPreview(null); };
 
   return (
     <>
@@ -107,14 +114,19 @@ export default function MiraWorld() {
 
       <button
         type="button"
-        onClick={next}
-        aria-label={`MIRA is ${LABEL[state]}. Tap to change her state.`}
-        title="Tap to change her state"
+        onClick={onTap}
+        aria-label={`MIRA is ${LABEL[state]}. ${ACTION[state]}`}
+        title={ACTION[state]}
         className="mira-tap"
       />
 
+      {!dialOpen && (
+        <MiraChat turns={talk.turns} hearing={talk.hearing} error={talk.error} lang={talk.lang}
+          onLang={talk.setLang} onSend={(t) => { setPreview(null); talk.send(t, false); }} onClear={talk.clear} />
+      )}
+
       {dialOpen
-        ? <MiraDial onClose={() => setDialOpen(false)} state={state} onState={setState} />
+        ? <MiraDial onClose={closeDial} state={state} onState={showState} />
         : <button type="button" className="dial-pill" onClick={() => setDialOpen(true)} aria-label="Open the design dial">Design dial</button>}
     </>
   );

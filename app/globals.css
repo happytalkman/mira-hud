@@ -98,3 +98,40 @@ body {
 @media (max-width: 380px) {
   .mira-orb-scale { transform: scale(0.62); }
 }
+
+/* The conversation in words: captions and a line to type. */
+.mira-chat {
+  position: fixed;
+  right: clamp(16px, 3vw, 40px);
+  bottom: 26px;
+  width: min(320px, 26vw);
+  z-index: 30;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.mira-chat-log { max-height: 42vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(167, 139, 250, 0.4) transparent; }
+.mira-chat p { margin: 0 0 10px; color: rgba(240, 237, 232, 0.92); text-shadow: 0 1px 6px #000; overflow-wrap: anywhere; }
+.mira-chat p.user { color: rgba(240, 237, 232, 0.66); }
+.mira-chat p.hearing { font-style: italic; }
+.mira-chat p.problem { color: #fcd34d; }
+.mira-chat b { display: block; font: 400 10px var(--font-mono); letter-spacing: 0.16em; color: #a78bfa; }
+.mira-chat form { display: flex; gap: 6px; }
+.mira-chat input, .mira-chat button {
+  font: inherit;
+  font-size: 12px;
+  color: #e9d5ff;
+  background: rgba(6, 3, 13, 0.65);
+  border: 1px solid rgba(167, 139, 250, 0.35);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+.mira-chat input { flex: 1; min-width: 0; }
+.mira-chat input::placeholder { color: rgba(233, 213, 255, 0.55); }
+.mira-chat button { cursor: pointer; white-space: nowrap; }
+.mira-chat :is(input, button):focus-visible { outline: 2px solid #c4b5fd; outline-offset: 1px; }
+@media (max-width: 700px) {
+  .mira-chat { left: 16px; right: 16px; bottom: 192px; width: auto; }
+  .mira-chat-log { max-height: 92px; }
+  .mira-chat-log:not(:empty) { margin-bottom: 8px; padding: 8px 10px 0; border-radius: 8px; background: rgba(6, 3, 13, 0.62); }
+  .mira-chat input { font-size: 16px; } /* below 16px, phones zoom the page on focus */
+}

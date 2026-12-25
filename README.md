@@ -8,11 +8,9 @@
 An animated **violet AI-agent HUD**, the interface of MIRA, the second voice of
 [Apex](https://reznikov-engineering.com/apex), released open source.
 
-Tap the orb to cycle her state (standby → listening → processing → speaking). A simulated voice
-drives the ring, the lines, the field and the equalizer, the same way a real voice does.
-While she is **listening**, your own microphone drives her (the browser asks first; nothing is
-recorded or sent anywhere, and the mic turns off when she stops listening). If you say no, the
-simulated voice is used.
+**Tap the orb and talk to her.** She listens, thinks with Claude, answers out loud and listens again,
+until you stay silent. Tap while she speaks to interrupt, or press Esc to stop. You can also type.
+See [Voice conversation](#voice-conversation) for the setup and for where your words go.
 Press **Design dial** (top right) to change every number of the look live with sliders.
 The ring and status bar are **hand-written SVG / CSS**; the field is one fragment shader; the
 particle core and the orbiting light lines are a small `react-three-fiber` scene (skipped under
@@ -20,7 +18,7 @@ particle core and the orbiting light lines are a small `react-three-fiber` scene
 **MIT community components from [21st.dev](https://21st.dev/community/components)**
 (see [CREDITS](./CREDITS.md)).
 
-> Built with Next.js 14 + React 18. Runtime deps: `lucide-react` (icons) and
+> Built with Next.js 16 + React 19. Runtime deps: `lucide-react` (icons) and
 > `three` / `@react-three/fiber` / `@react-three/postprocessing` (the 3D core and lines),
 > all MIT-licensed.
 
@@ -39,11 +37,35 @@ npm run dev
 
 Then `npm run build` for a production build, or deploy to Vercel in one click.
 
+## Voice conversation
+
+She needs a Claude API credential on the server:
+
+```bash
+cp .env.example .env.local   # then put your ANTHROPIC_API_KEY in it and restart
+# or: ant auth login         # ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+| Step | Done by | Where your words go |
+|------|---------|---------------------|
+| Hearing | The browser's speech recognition (Chrome, Edge, Safari) | The browser maker's service: Chrome sends the audio to Google |
+| Thinking | Claude Opus 5.6, through `app/api/chat` | The text goes to the Claude API, which keeps it for up to 30 days |
+| Speaking | The browser's speech synthesis | An on-device voice is used when there is one |
+
+The conversation is kept in the open page only; reloading it starts over. Korean and English are built in.
+
+**Before you deploy it publicly:** every conversation is billed to your key, and `app/api/chat` has no
+login or rate limit. Add your own first. Browsers also allow the microphone only on `https` or `localhost`.
+
 ## What's inside
 
 | Piece | What it does |
 |-------|--------------|
-| `MiraWorld` | Stacks every layer and owns the tap-state cycle and the simulated voice |
+| `MiraWorld` | Stacks every layer and feeds them the voice level |
+| `useConversation` | The conversation loop: listen, think, speak, listen again |
+| `MiraChat` | Captions, and a line to type instead |
+| `lib/speech` | The browser's speech recognition and sentence-by-sentence speech |
+| `app/api/chat` | Streams Claude's reply; the key never reaches the browser |
 | `MiraField` | Her violet field: folded ridges, soft membranes and smoke (one fragment shader) |
 | `MiraRing` | The gold ring frame (pure SVG) |
 | `MiraCore3D` | The particle core, plus the far waves and the glow pass (`react-three-fiber` + bloom) |
@@ -62,8 +84,9 @@ Then `npm run build` for a production build, or deploy to Vercel in one click.
 - **The look, live** → press **Design dial**. 40 sliders in 9 groups (centre lines, smoke, star dust, ring and centre light, her voice, far waves, floating particles, background, glow). Moves are kept in your browser; double-click a slider to send it back; **HER STATE** switches her between standby, listening, processing and speaking while you tune.
 - **Ship your own look** → press **COPY MY NUMBERS**, then put those values in the `def` column of `lib/miraDial.js`. **LOAD NUMBERS** pastes a set back in.
 - **Social links** → edit `TILES` in `components/MiraOverviewPanel.tsx`.
-- **Weather** → auto-detects the **visitor's** city on Vercel (geo headers); off Vercel it shows "your town".
-- **A real voice** → call `setVoiceEnergy('output' | 'input', 0..1)` from `lib/voiceEnergy.js` every frame and set the state in `MiraWorld`.
+- **Weather** → auto-detects the **visitor's** city on Vercel (geo headers); anywhere else the panel offers **Use my location**, which asks the browser first.
+- **Her character** → edit `SYSTEM` in `app/api/chat/route.ts`.
+- **Another voice service** → replace `createSpeaker` in `lib/speech.ts`, and call `setVoiceEnergy('output', 0..1)` from `lib/voiceEnergy.js` every frame with its real loudness.
 - **Debug views** → add `?mira_debug=orb|mask|breakup|near|hot|nearhot|core|corehot` to the URL to see each layer alone.
 
 ## Accessibility
@@ -76,10 +99,8 @@ under `prefers-reduced-motion` (the ring and status bar remain).
 This repo is the **HUD only**. It does **not** include:
 
 - **The MIRA Humanoid** - her particle-figure face is a separate product with its own access.
-- **The voice call** - the production MIRA talks over a live speech connection; here a simulated
-  voice level stands in, so the HUD stays fully animated without it.
-- **The AI brain, accounts and keys** - this repo talks to nothing except its own two small
-  routes (weather and "on this day").
+- **The production voice call** - the production MIRA talks over a live speech connection with her own
+  voice. This repo uses the browser's speech recognition and voices instead.
 
 ## License
 
